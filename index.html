@@ -1,0 +1,2566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Stickman to the Moon</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            background-color: #070b14;
+            font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            color: #f8fafc;
+            touch-action: none;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            height: 100dvh;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        /* HUD Overlay with Mobile Safe-Area Support */
+        #hud {
+            position: absolute;
+            top: max(12px, env(safe-area-inset-top));
+            left: max(12px, env(safe-area-inset-left));
+            right: max(12px, env(safe-area-inset-right));
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 8px;
+            pointer-events: none;
+            z-index: 10;
+            transition: opacity 0.25s ease;
+        }
+
+        .hud-panel {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1.5px solid rgba(255, 255, 255, 0.14);
+            border-radius: 12px;
+            padding: 8px 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .stat-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: #94a3b8;
+            font-weight: 700;
+        }
+
+        .stat-value {
+            font-size: 18px;
+            font-weight: 800;
+            color: #f8fafc;
+        }
+
+        .coin-text {
+            color: #4ade80;
+        }
+
+        /* Fuel Bar */
+        #fuel-container {
+            width: clamp(120px, 34vw, 165px);
+            margin-top: 5px;
+        }
+
+        #fuel-bar-bg {
+            width: 100%;
+            height: 11px;
+            background: #1e293b;
+            border-radius: 6px;
+            overflow: hidden;
+            border: 1px solid #334155;
+        }
+
+        #fuel-bar-fill {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #ef4444, #f59e0b, #10b981);
+            transition: width 0.05s linear;
+        }
+
+        /* Altitude Progress Bar */
+        #progress-wrapper {
+            position: absolute;
+            right: max(14px, env(safe-area-inset-right));
+            top: 50%;
+            transform: translateY(-50%);
+            height: 46%;
+            width: 12px;
+            background: rgba(15, 23, 42, 0.75);
+            border: 1.5px solid rgba(255, 255, 255, 0.18);
+            border-radius: 10px;
+            pointer-events: none;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            align-items: center;
+            transition: opacity 0.25s ease;
+        }
+
+        #progress-fill {
+            width: 100%;
+            height: 0%;
+            background: linear-gradient(0deg, #38bdf8, #818cf8, #f472b6);
+            border-radius: 8px;
+        }
+
+        #target-icon {
+            position: absolute;
+            top: -26px;
+            font-size: 20px;
+        }
+
+        #origin-icon {
+            position: absolute;
+            bottom: -24px;
+            font-size: 18px;
+        }
+
+        /* Touch / Click Hint Indicators */
+        #controls-hint {
+            position: absolute;
+            bottom: max(22px, calc(env(safe-area-inset-bottom) + 14px));
+            left: max(12px, env(safe-area-inset-left));
+            right: max(12px, env(safe-area-inset-right));
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            pointer-events: none;
+            z-index: 9;
+            opacity: 1;
+            transition: opacity 0.4s ease;
+        }
+
+        @keyframes hintBlinkPulse {
+            0%, 100% {
+                opacity: 1;
+                transform: scale(1);
+                border-color: rgba(56, 189, 248, 0.9);
+                background: rgba(15, 23, 42, 0.85);
+                box-shadow: 0 0 16px rgba(56, 189, 248, 0.55);
+            }
+            50% {
+                opacity: 0.35;
+                transform: scale(0.97);
+                border-color: rgba(255, 255, 255, 0.25);
+                background: rgba(15, 23, 42, 0.5);
+                box-shadow: 0 0 0 rgba(56, 189, 248, 0);
+            }
+        }
+
+        .touch-zone-badge {
+            background: rgba(15, 23, 42, 0.78);
+            border: 1.5px dashed rgba(56, 189, 248, 0.8);
+            border-radius: 12px;
+            padding: 9px 11px;
+            font-size: 11px;
+            font-weight: 800;
+            text-align: center;
+            color: #f8fafc;
+        }
+
+        #controls-hint.blinking .touch-zone-badge {
+            animation: hintBlinkPulse 1.15s ease-in-out infinite;
+        }
+
+        /* Modals Overlay */
+        .modal-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(9, 13, 22, 0.84);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .modal-card {
+            background: #131c31;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 24px;
+            padding: 24px 20px;
+            max-width: 440px;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+            max-height: 90dvh;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-y;
+        }
+
+        /* =========================================================
+           CLEAN, STUDIO-GRADE MAIN MENU DESIGN
+           ========================================================= */
+        #menu-modal {
+            background: linear-gradient(180deg, rgba(6, 10, 20, 0.72) 0%, rgba(6, 10, 20, 0.92) 100%);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .menu-shell {
+            width: 100%;
+            max-width: 420px;
+            height: 100%;
+            max-height: 760px;
+            margin: auto;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 14px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-y;
+            padding: 4px 2px;
+        }
+
+        /* Top Status Header */
+        .menu-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 12px;
+            background: rgba(15, 23, 42, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 999px;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        .menu-rank {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #cbd5e1;
+            letter-spacing: 0.3px;
+        }
+
+        .menu-rank-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #38bdf8;
+            box-shadow: 0 0 8px #38bdf8;
+        }
+
+        .menu-wallet {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            font-weight: 800;
+            color: #4ade80;
+            background: rgba(74, 222, 128, 0.12);
+            border: 1px solid rgba(74, 222, 128, 0.28);
+            padding: 4px 10px;
+            border-radius: 999px;
+        }
+
+        /* Center Showcase & Title */
+        .menu-hero {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            padding: 6px 0;
+        }
+
+        .rocket-pedestal {
+            position: relative;
+            width: 132px;
+            height: 132px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.16) 0%, rgba(15, 23, 42, 0.4) 68%, transparent 72%);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 12px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 0 24px rgba(56, 189, 248, 0.08);
+        }
+
+        .rocket-pedestal::before {
+            content: '';
+            position: absolute;
+            inset: 8px;
+            border-radius: 50%;
+            border: 1px dashed rgba(148, 163, 184, 0.22);
+            pointer-events: none;
+        }
+
+        #menuPreviewCanvas {
+            width: 120px;
+            height: 120px;
+            animation: subtleFloat 3s ease-in-out infinite;
+        }
+
+        @keyframes subtleFloat {
+            0%, 100% { transform: translateY(2px); }
+            50% { transform: translateY(-4px); }
+        }
+
+        .menu-subtitle-tag {
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 1.8px;
+            text-transform: uppercase;
+            color: #38bdf8;
+            margin-bottom: 4px;
+        }
+
+        .menu-main-title {
+            font-size: clamp(26px, 6.8vw, 34px);
+            font-weight: 900;
+            letter-spacing: -0.6px;
+            line-height: 1.08;
+            color: #ffffff;
+            margin-bottom: 4px;
+        }
+
+        .menu-mission-desc {
+            font-size: 13px;
+            color: #94a3b8;
+            font-weight: 500;
+        }
+
+        /* Unified Glass Console Card */
+        .menu-console {
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            border-radius: 22px;
+            padding: 16px;
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+        }
+
+        /* Clean Personalization Row */
+        .customizer-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .field-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .field-label {
+            font-size: 12px;
+            font-weight: 600;
+            color: #94a3b8;
+            white-space: nowrap;
+        }
+
+        #pilot-name-input {
+            width: 185px;
+            max-width: 60%;
+            background: rgba(30, 41, 59, 0.75);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 10px;
+            padding: 7px 11px;
+            color: #f8fafc;
+            font-size: 13px;
+            font-weight: 600;
+            text-align: right;
+            outline: none;
+            user-select: text;
+            -webkit-user-select: text;
+            touch-action: manipulation;
+            transition: border-color 0.15s ease, background 0.15s ease;
+        }
+
+        #pilot-name-input:focus {
+            border-color: #38bdf8;
+            background: rgba(30, 41, 59, 1);
+            text-align: left;
+        }
+
+        .swatch-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+        }
+
+        .paint-swatch {
+            position: relative;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.18);
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+            touch-action: manipulation;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            color: #ffffff;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+        }
+
+        .paint-swatch.locked {
+            opacity: 0.78;
+            border-style: dashed;
+        }
+
+        .paint-swatch.locked.can-afford {
+            opacity: 1;
+            border-style: solid;
+            border-color: #4ade80;
+            box-shadow: 0 0 8px rgba(74, 222, 128, 0.45);
+        }
+
+        .paint-swatch.active {
+            border-color: #ffffff;
+            border-style: solid;
+            transform: scale(1.18);
+            box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.22);
+        }
+
+        .paint-unlock-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            background: rgba(30, 41, 59, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 10px;
+            padding: 7px 10px;
+            font-size: 12px;
+        }
+
+        .paint-unlock-info {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            color: #cbd5e1;
+            font-weight: 600;
+        }
+
+        .paint-dot-preview {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            flex-shrink: 0;
+        }
+
+        .btn-unlock-paint {
+            border: none;
+            border-radius: 8px;
+            padding: 5px 10px;
+            font-size: 11.5px;
+            font-weight: 800;
+            background: linear-gradient(135deg, #22c55e, #15803d);
+            color: #ffffff;
+            cursor: pointer;
+            touch-action: manipulation;
+            white-space: nowrap;
+        }
+
+        .btn-unlock-paint:disabled {
+            background: #334155;
+            color: #94a3b8;
+            cursor: not-allowed;
+        }
+
+        .console-divider {
+            height: 1px;
+            background: rgba(255, 255, 255, 0.07);
+            width: 100%;
+        }
+
+        /* Clean 3-Column Metrics */
+        .metrics-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            text-align: center;
+            gap: 4px;
+        }
+
+        .metric-cell {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .metric-cell:not(:last-child) {
+            border-right: 1px solid rgba(255, 255, 255, 0.07);
+        }
+
+        .metric-val {
+            font-size: 16px;
+            font-weight: 800;
+            color: #f8fafc;
+        }
+
+        .metric-lbl {
+            font-size: 10.5px;
+            font-weight: 600;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* Minimal Moon/Mars Trajectory Bar */
+        .trajectory-wrap {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .trajectory-labels {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            font-weight: 600;
+            color: #94a3b8;
+        }
+
+        .trajectory-track {
+            width: 100%;
+            height: 6px;
+            background: rgba(30, 41, 59, 0.9);
+            border-radius: 999px;
+            overflow: hidden;
+        }
+
+        #menu-moon-fill {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #38bdf8, #818cf8);
+            border-radius: 999px;
+            transition: width 0.35s ease;
+        }
+
+        /* Action Buttons & Subtle Controls Link */
+        .menu-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .btn {
+            border: none;
+            border-radius: 14px;
+            padding: 14px 18px;
+            min-height: 50px;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.12s ease, filter 0.15s ease, background 0.15s ease;
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            touch-action: manipulation;
+        }
+
+        .btn:active {
+            transform: scale(0.98);
+        }
+
+        .btn-primary-launch {
+            width: 100%;
+            min-height: 54px;
+            font-size: 16px;
+            font-weight: 800;
+            letter-spacing: 0.4px;
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: #ffffff;
+            box-shadow: 0 8px 24px rgba(16, 185, 129, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+        }
+
+        .btn-primary-launch:hover {
+            filter: brightness(1.06);
+        }
+
+        .btn-mars-launch {
+            width: 100%;
+            min-height: 54px;
+            font-size: 16px;
+            font-weight: 800;
+            letter-spacing: 0.4px;
+            background: linear-gradient(135deg, #f97316 0%, #dc2626 100%);
+            color: #ffffff;
+            box-shadow: 0 8px 24px rgba(239, 68, 68, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+        }
+
+        .btn-mars-launch:hover {
+            filter: brightness(1.06);
+        }
+
+        .menu-secondary-row {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 10px;
+        }
+
+        .btn-garage-clean {
+            width: 100%;
+            background: rgba(30, 41, 59, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #f8fafc;
+        }
+
+        .btn-garage-clean:hover {
+            background: rgba(51, 65, 85, 0.9);
+        }
+
+        .btn-help-icon {
+            min-width: 50px;
+            padding: 0 14px;
+            background: rgba(30, 41, 59, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #94a3b8;
+            font-size: 14px;
+        }
+
+        .controls-popover {
+            background: rgba(15, 23, 42, 0.92);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            border-radius: 14px;
+            padding: 11px 14px;
+            font-size: 12px;
+            color: #cbd5e1;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            line-height: 1.4;
+        }
+
+        /* =========================================================
+           UPGRADE GARAGE & VICTORY MODALS
+           ========================================================= */
+        .modal-title {
+            font-size: clamp(22px, 5.8vw, 28px);
+            font-weight: 900;
+            margin-bottom: 4px;
+            color: #ffffff;
+            letter-spacing: -0.3px;
+        }
+
+        .modal-subtitle {
+            font-size: 13px;
+            color: #94a3b8;
+            margin-bottom: 16px;
+            line-height: 1.4;
+        }
+
+        .summary-box {
+            background: rgba(15, 23, 42, 0.85);
+            border-radius: 14px;
+            padding: 12px 8px;
+            margin-bottom: 16px;
+            display: flex;
+            justify-content: space-around;
+            gap: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .upgrade-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+
+        .upgrade-card {
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            text-align: left;
+            transition: border-color 0.15s ease;
+        }
+
+        .upgrade-card:hover {
+            border-color: #38bdf8;
+        }
+
+        .upg-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 4px;
+            margin-bottom: 4px;
+        }
+
+        .upg-name {
+            font-weight: 800;
+            font-size: 13.5px;
+            color: #f8fafc;
+        }
+
+        .upg-lvl {
+            font-size: 11px;
+            background: rgba(56, 189, 248, 0.14);
+            padding: 2px 7px;
+            border-radius: 6px;
+            color: #38bdf8;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .upg-desc {
+            font-size: 11.5px;
+            color: #94a3b8;
+            margin-bottom: 10px;
+            line-height: 1.3;
+        }
+
+        .btn-buy {
+            width: 100%;
+            min-height: 40px;
+            padding: 8px 10px;
+            font-size: 12.5px;
+            font-weight: 700;
+            background: linear-gradient(135deg, #22c55e, #15803d);
+            color: #ffffff;
+            border-radius: 10px;
+        }
+
+        .btn-buy:disabled {
+            background: #1e293b;
+            color: #64748b;
+            cursor: not-allowed;
+        }
+
+        .btn-secondary {
+            width: 100%;
+            background: #2563eb;
+            color: #ffffff;
+        }
+
+        .btn-ghost {
+            width: 100%;
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #cbd5e1;
+        }
+
+        .btn-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* Portrait Phone Tweaks */
+        @media (max-width: 440px) {
+            .upgrade-grid {
+                grid-template-columns: 1fr;
+            }
+            .touch-zone-badge {
+                padding: 6px 8px;
+                font-size: 10px;
+            }
+            .stat-value {
+                font-size: 16px;
+            }
+            .rocket-pedestal {
+                width: 112px;
+                height: 112px;
+                margin-bottom: 8px;
+            }
+            #menuPreviewCanvas {
+                width: 104px;
+                height: 104px;
+            }
+        }
+
+        /* Landscape Phone Tweaks */
+        @media (max-height: 500px) {
+            .rocket-pedestal {
+                width: 84px;
+                height: 84px;
+                margin-bottom: 4px;
+            }
+            #menuPreviewCanvas {
+                width: 78px;
+                height: 78px;
+            }
+            .menu-console {
+                padding: 12px;
+                gap: 10px;
+            }
+            #progress-wrapper {
+                height: 42%;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD (Hidden during Main Menu for a cleaner backdrop) -->
+    <div id="hud" class="hidden">
+        <div class="hud-panel">
+            <div class="stat-label" id="hud-pilot-tag">Altitude</div>
+            <div class="stat-value"><span id="hud-alt">0</span> m</div>
+            <div id="fuel-container">
+                <div class="stat-label" style="display:flex; justify-content:space-between;">
+                    <span>Fuel</span>
+                    <span id="hud-fuel-pct">100%</span>
+                </div>
+                <div id="fuel-bar-bg">
+                    <div id="fuel-bar-fill"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="hud-panel" style="text-align: right;">
+            <div class="stat-label">Cash</div>
+            <div class="stat-value coin-text">💵 $<span id="hud-coins">0</span></div>
+            <div class="stat-label" style="margin-top:4px;">Best: <span id="hud-best">0</span> m</div>
+        </div>
+    </div>
+
+    <!-- Altitude Progress to Moon / Mars -->
+    <div id="progress-wrapper" class="hidden">
+        <div id="target-icon">🌕</div>
+        <div id="progress-fill"></div>
+        <div id="origin-icon">🌍</div>
+    </div>
+
+    <!-- Controls Hint -->
+    <div id="controls-hint" class="hidden">
+        <div class="touch-zone-badge">◀ HOLD LEFT: BOOST & TURN LEFT</div>
+        <div class="touch-zone-badge">▲ HOLD MIDDLE / 2 FINGERS: STRAIGHT</div>
+        <div class="touch-zone-badge">HOLD RIGHT: BOOST & TURN RIGHT ▶</div>
+    </div>
+
+    <!-- Clean, Studio-Grade Main Menu -->
+    <div id="menu-modal" class="modal-overlay">
+        <div class="menu-shell">
+            <!-- Top Minimal Status Pill Bar -->
+            <header class="menu-header">
+                <div class="menu-rank">
+                    <span class="menu-rank-dot"></span>
+                    <span id="menu-rank-badge">Cadet Pilot</span>
+                </div>
+                <div class="menu-wallet">
+                    <span>💵</span>
+                    <span>$<span id="menu-coins">0</span></span>
+                </div>
+            </header>
+
+            <!-- Hero Rocket Showcase & Clean Typography -->
+            <section class="menu-hero">
+                <div class="rocket-pedestal">
+                    <canvas id="menuPreviewCanvas" width="120" height="120"></canvas>
+                </div>
+                <div class="menu-subtitle-tag" id="menu-greeting">WELCOME BACK, COMMANDER</div>
+                <h1 class="menu-main-title" id="menu-title">Stickman to the Moon</h1>
+                <p class="menu-mission-desc" id="menu-mission-desc">Target Altitude: 10,000 meters</p>
+            </section>
+
+            <!-- Unified Glass Console -->
+            <section class="menu-console">
+                <!-- Personalization -->
+                <div class="customizer-grid">
+                    <div class="field-row">
+                        <label class="field-label" for="pilot-name-input">Pilot Callsign</label>
+                        <input id="pilot-name-input" type="text" maxlength="16" placeholder="Commander" value="Commander" />
+                    </div>
+                    <div class="field-row">
+                        <span class="field-label">Hull Finish</span>
+                        <div class="swatch-group" id="paint-swatches">
+                            <button type="button" class="paint-swatch active" data-color="#ef4444" style="background:#ef4444;" aria-label="Crimson Red (Free)"></button>
+                            <button type="button" class="paint-swatch locked" data-color="#38bdf8" style="background:#38bdf8;" aria-label="Sky Cyan ($150)">🔒</button>
+                            <button type="button" class="paint-swatch locked" data-color="#10b981" style="background:#10b981;" aria-label="Emerald Green ($400)">🔒</button>
+                            <button type="button" class="paint-swatch locked" data-color="#f59e0b" style="background:#f59e0b;" aria-label="Solar Gold ($900)">🔒</button>
+                            <button type="button" class="paint-swatch locked" data-color="#a855f7" style="background:#a855f7;" aria-label="Nebula Purple ($2,000)">🔒</button>
+                        </div>
+                    </div>
+
+                    <!-- Selected Locked Paint Unlock Prompt -->
+                    <div id="paint-unlock-bar" class="paint-unlock-bar hidden">
+                        <div class="paint-unlock-info">
+                            <span id="paint-dot-preview" class="paint-dot-preview"></span>
+                            <span id="paint-unlock-label">Sky Cyan • $150</span>
+                        </div>
+                        <button id="btn-unlock-paint" class="btn-unlock-paint" type="button">Unlock ($150)</button>
+                    </div>
+                </div>
+
+                <div class="console-divider"></div>
+
+                <!-- Telemetry Metrics -->
+                <div class="metrics-row">
+                    <div class="metric-cell">
+                        <span class="metric-val"><span id="menu-best">0</span>m</span>
+                        <span class="metric-lbl">Record</span>
+                    </div>
+                    <div class="metric-cell">
+                        <span class="metric-val" id="menu-launches">0</span>
+                        <span class="metric-lbl">Flights</span>
+                    </div>
+                    <div class="metric-cell">
+                        <span class="metric-val" style="color:#38bdf8;" id="menu-rocket-lvl">Lv 4</span>
+                        <span class="metric-lbl">Ship Tier</span>
+                    </div>
+                </div>
+
+                <!-- Moon / Mars Distance Progress -->
+                <div class="trajectory-wrap">
+                    <div class="trajectory-labels">
+                        <span id="menu-trajectory-label">Lunar Trajectory</span>
+                        <span id="menu-moon-pct">0%</span>
+                    </div>
+                    <div class="trajectory-track">
+                        <div id="menu-moon-fill"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Collapsible Controls Popover -->
+            <div id="menu-controls-panel" class="controls-popover hidden">
+                <div><b>Hold Screen:</b> Ignite thrusters (release to glide & save fuel).</div>
+                <div><b>Left / Right Side:</b> Turn left or right (hold for 360° loops).</div>
+                <div><b>Middle or 2 Fingers:</b> Boost straight upward.</div>
+            </div>
+
+            <!-- Primary Actions -->
+            <footer class="menu-actions">
+                <button id="btn-menu-play" class="btn btn-primary-launch" type="button">Launch Mission</button>
+                <div class="menu-secondary-row">
+                    <button id="btn-menu-garage" class="btn btn-garage-clean" type="button">Upgrade Garage</button>
+                    <button id="btn-menu-help" class="btn btn-help-icon" type="button" aria-label="Flight Controls">?</button>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <!-- Upgrade Shop / Flight Summary Modal -->
+    <div id="shop-modal" class="modal-overlay hidden">
+        <div class="modal-card">
+            <h2 id="shop-title" class="modal-title">Upgrade Garage</h2>
+            <p id="shop-subtitle" class="modal-subtitle">Upgrade your rocket to fly higher next time!</p>
+
+            <div id="flight-summary-box" class="summary-box">
+                <div>
+                    <div class="stat-label">Flight Height</div>
+                    <div class="stat-value" style="font-size:17px;"><span id="res-alt">0</span> m</div>
+                </div>
+                <div>
+                    <div class="stat-label">Flight Earnings</div>
+                    <div class="stat-value coin-text" style="font-size:17px;">+$<span id="res-earned">0</span> 💵</div>
+                </div>
+                <div>
+                    <div class="stat-label">Total Bank</div>
+                    <div class="stat-value coin-text" style="font-size:17px;">$<span id="res-bank">0</span> 💵</div>
+                </div>
+            </div>
+
+            <div class="upgrade-grid">
+                <!-- Engine Thrust -->
+                <div class="upgrade-card">
+                    <div>
+                        <div class="upg-header">
+                            <span class="upg-name">🔥 Thruster</span>
+                            <span class="upg-lvl" id="lvl-thrust">Lvl 1</span>
+                        </div>
+                        <div class="upg-desc">Slightly increases rocket speed and upward acceleration.</div>
+                    </div>
+                    <button class="btn btn-buy" id="buy-thrust" type="button">Upgrade ($<span id="cost-thrust">25</span>)</button>
+                </div>
+
+                <!-- Fuel Tank -->
+                <div class="upgrade-card">
+                    <div>
+                        <div class="upg-header">
+                            <span class="upg-name">⛽ Fuel Tank</span>
+                            <span class="upg-lvl" id="lvl-fuel">Lvl 1</span>
+                        </div>
+                        <div class="upg-desc">Adds a bit more fuel capacity per level.</div>
+                    </div>
+                    <button class="btn btn-buy" id="buy-fuel" type="button">Upgrade ($<span id="cost-fuel">25</span>)</button>
+                </div>
+
+                <!-- Steering Fins -->
+                <div class="upgrade-card">
+                    <div>
+                        <div class="upg-header">
+                            <span class="upg-name">🪽 Aero Fins</span>
+                            <span class="upg-lvl" id="lvl-turn">Lvl 1</span>
+                        </div>
+                        <div class="upg-desc">Slightly faster left/right rotation and tighter loops.</div>
+                    </div>
+                    <button class="btn btn-buy" id="buy-turn" type="button">Upgrade ($<span id="cost-turn">20</span>)</button>
+                </div>
+
+                <!-- Cash Magnet / Multiplier -->
+                <div class="upgrade-card">
+                    <div>
+                        <div class="upg-header">
+                            <span class="upg-name">🧲 Cash Boost</span>
+                            <span class="upg-lvl" id="lvl-magnet">Lvl 1</span>
+                        </div>
+                        <div class="upg-desc">Slightly wider bill magnet and small cash bonus.</div>
+                    </div>
+                    <button class="btn btn-buy" id="buy-magnet" type="button">Upgrade ($<span id="cost-magnet">30</span>)</button>
+                </div>
+            </div>
+
+            <div class="btn-stack">
+                <button id="btn-relaunch" class="btn btn-primary-launch" type="button">Launch Rocket</button>
+                <button id="btn-shop-menu" class="btn btn-ghost" type="button">Main Menu</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Victory Modal (Moon Landing -> Continue to Mars / Mars Landing -> Endless) -->
+    <div id="win-modal" class="modal-overlay hidden">
+        <div class="modal-card">
+            <div id="win-emoji" style="font-size: 48px; margin-bottom: 8px;">🌕🚩🧍‍♂️</div>
+            <h1 id="win-title" class="modal-title">Moon Landing!</h1>
+            <p class="modal-subtitle" id="win-subtitle">
+                Incredible flying! Stickman reached the Moon at <b>10,000 meters</b> and planted his flag!
+            </p>
+            <div class="summary-box">
+                <div>
+                    <div class="stat-label">Total Launches</div>
+                    <div class="stat-value" id="win-launches">1</div>
+                </div>
+                <div>
+                    <div class="stat-label">Final Cash</div>
+                    <div class="stat-value coin-text">💵 $<span id="win-coins">0</span></div>
+                </div>
+            </div>
+            <div class="btn-stack">
+                <button id="btn-keep-playing" class="btn btn-mars-launch" type="button">Continue: Go to Mars 🚀🪐</button>
+                <button id="btn-win-menu" class="btn btn-secondary" type="button">Main Menu</button>
+                <button id="btn-reset-game" class="btn btn-buy" type="button" style="padding: 12px; font-size: 13.5px;">Start New Career</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(() => {
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const previewCanvas = document.getElementById('menuPreviewCanvas');
+    const previewCtx = previewCanvas ? previewCanvas.getContext('2d') : null;
+
+    // UI Elements
+    const hud = document.getElementById('hud');
+    const progressWrapper = document.getElementById('progress-wrapper');
+    const targetIcon = document.getElementById('target-icon');
+    const originIcon = document.getElementById('origin-icon');
+    const hudAlt = document.getElementById('hud-alt');
+    const hudFuelPct = document.getElementById('hud-fuel-pct');
+    const fuelBarFill = document.getElementById('fuel-bar-fill');
+    const hudCoins = document.getElementById('hud-coins');
+    const hudBest = document.getElementById('hud-best');
+    const progressFill = document.getElementById('progress-fill');
+    const controlsHint = document.getElementById('controls-hint');
+
+    const menuModal = document.getElementById('menu-modal');
+    const shopModal = document.getElementById('shop-modal');
+    const winModal = document.getElementById('win-modal');
+    const pilotNameInput = document.getElementById('pilot-name-input');
+    const menuControlsPanel = document.getElementById('menu-controls-panel');
+
+    const paintUnlockBar = document.getElementById('paint-unlock-bar');
+    const paintDotPreview = document.getElementById('paint-dot-preview');
+    const paintUnlockLabel = document.getElementById('paint-unlock-label');
+    const btnUnlockPaint = document.getElementById('btn-unlock-paint');
+
+    // Game Constants
+    const MOON_ALTITUDE = 10000; // meters to reach the Moon
+    const MARS_ALTITUDE = 40000; // meters to reach Mars after Moon
+    const PIXELS_PER_METER = 12;
+    const GRAVITY = 260; // pixels/sec^2
+
+    // Rocket Paint Catalog with Unlock Prices
+    const ROCKET_PAINTS = {
+        '#ef4444': { name: 'Crimson Red',   cost: 0 },
+        '#38bdf8': { name: 'Sky Cyan',      cost: 150 },
+        '#10b981': { name: 'Emerald Green', cost: 400 },
+        '#f59e0b': { name: 'Solar Gold',    cost: 900 },
+        '#a855f7': { name: 'Nebula Purple', cost: 2000 }
+    };
+
+    let selectedLockedColor = null;
+
+    // Persistent Player State
+    let state = {
+        pilotName: 'Commander',
+        rocketColor: '#ef4444',
+        unlockedColors: ['#ef4444'],
+        coins: 0,
+        bestAltitude: 0,
+        launches: 0,
+        moonReached: false,
+        marsUnlocked: false,
+        marsReached: false,
+        endlessMode: false,
+        upgrades: {
+            thrust: 1,
+            fuel: 1,
+            turn: 1,
+            magnet: 1
+        }
+    };
+
+    // Upgrade Config (Expanded max levels so you can upgrade all the way to Mars at 40,000m!)
+    const upgradeData = {
+        thrust: { baseCost: 25, mult: 1.16, max: 90 },
+        fuel:   { baseCost: 25, mult: 1.16, max: 90 },
+        turn:   { baseCost: 20, mult: 1.16, max: 50 },
+        magnet: { baseCost: 30, mult: 1.32, max: 35 }
+    };
+
+    function getCurrentTargetAltitude() {
+        return state.marsUnlocked ? MARS_ALTITUDE : MOON_ALTITUDE;
+    }
+
+    function getUpgradeCost(type) {
+        const lvl = state.upgrades[type];
+        const cfg = upgradeData[type];
+        return Math.floor(cfg.baseCost * Math.pow(cfg.mult, lvl - 1));
+    }
+
+    function getCoinMultiplier() {
+        return 1 + (state.upgrades.magnet - 1) * 0.25;
+    }
+
+    function getPilotRank(bestAlt) {
+        if (state.marsReached || bestAlt >= MARS_ALTITUDE) return 'Martian Conqueror';
+        if (bestAlt >= 25000) return 'Interplanetary Ace';
+        if (state.moonReached || bestAlt >= MOON_ALTITUDE) return 'Lunar Legend';
+        if (bestAlt >= 7000) return 'Deep Space Ace';
+        if (bestAlt >= 4000) return 'Stratosphere Pro';
+        if (bestAlt >= 1600) return 'Sky Explorer';
+        return 'Cadet Pilot';
+    }
+
+    // Cross-browser rounded rectangle path helper
+    function drawRoundedRectPath(targetCtx, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        targetCtx.beginPath();
+        targetCtx.moveTo(x + radius, y);
+        targetCtx.lineTo(x + w - radius, y);
+        targetCtx.quadraticCurveTo(x + w, y, x + w, y + radius);
+        targetCtx.lineTo(x + w, y + h - radius);
+        targetCtx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+        targetCtx.lineTo(x + radius, y + h);
+        targetCtx.quadraticCurveTo(x, y + h, x, y + h - radius);
+        targetCtx.lineTo(x, y + radius);
+        targetCtx.quadraticCurveTo(x, y, x + radius, y);
+        targetCtx.closePath();
+    }
+
+    // Active Flight State
+    let gameMode = 'MENU'; // 'MENU', 'FLYING', 'SHOP', 'WIN'
+    let hasLiftedOff = false;
+    let outOfFuelFallTimer = 0;
+    let outOfFuelNotified = false;
+    let hintHideTimeout = null;
+
+    function dismissControlsHint() {
+        if (!controlsHint.classList.contains('blinking')) return;
+        controlsHint.classList.remove('blinking');
+        controlsHint.style.opacity = '0';
+        if (hintHideTimeout) clearTimeout(hintHideTimeout);
+        hintHideTimeout = setTimeout(() => {
+            controlsHint.classList.add('hidden');
+        }, 400);
+    }
+
+    // Rocket Physics Object (World coordinates: y=0 is ground, positive y goes UP)
+    let rocket = {
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        angle: 0, // 0 = straight up, negative = left, positive = right (radians)
+        fuel: 100,
+        maxFuel: 100,
+        thrustPower: 410,
+        turnSpeed: 2.1,
+        magnetRadius: 42,
+        height: 64,
+        width: 26,
+        maxFlightAlt: 0,
+        flightCoins: 0,
+        loopsCompleted: 0,
+        cumulativeAngle: 0
+    };
+
+    // Input State
+    const input = {
+        left: false,
+        right: false,
+        boost: false,
+        keyLeft: false,
+        keyRight: false,
+        keyBoost: false,
+        screenTouch: false,
+        screenLeft: false,
+        screenRight: false
+    };
+
+    function syncInputFlags() {
+        input.left = input.keyLeft || input.screenLeft;
+        input.right = input.keyRight || input.screenRight;
+        // Boost whenever touching/holding the screen (or pressing Space/Up/Left/Right keys)
+        input.boost = input.screenTouch || input.keyBoost || input.keyLeft || input.keyRight;
+    }
+
+    // World Entities
+    let particles = [];
+    let coinsList = [];
+    let clouds = [];
+    let stars = [];
+    let boostRings = [];
+    let floatingTexts = [];
+    let highestGeneratedY = 0;
+
+    // Resize Canvas Responsively
+    let width = Math.max(1, window.innerWidth || 360);
+    let height = Math.max(1, window.innerHeight || 640);
+
+    function resize() {
+        const rect = canvas.getBoundingClientRect();
+        width = Math.max(1, rect.width || window.innerWidth || 360);
+        height = Math.max(1, rect.height || window.innerHeight || 640);
+        canvas.width = width;
+        canvas.height = height;
+        generateBackgroundStars();
+    }
+    window.addEventListener('resize', resize);
+    window.addEventListener('orientationchange', () => {
+        setTimeout(resize, 150);
+    });
+
+    function generateBackgroundStars() {
+        stars = [];
+        for (let i = 0; i < 140; i++) {
+            stars.push({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                size: Math.random() * 2.2 + 0.5,
+                twinkle: Math.random() * Math.PI * 2
+            });
+        }
+    }
+
+    // --- Touch & Mouse Screen Controls (Left = Turn Left, Middle / 2+ Fingers = Straight, Right = Turn Right) ---
+    function applyScreenZoneSteering(clientX) {
+        const leftBoundary = width * 0.35;
+        const rightBoundary = width * 0.65;
+
+        if (clientX < leftBoundary) {
+            input.screenLeft = true;
+            input.screenRight = false;
+        } else if (clientX > rightBoundary) {
+            input.screenRight = true;
+            input.screenLeft = false;
+        } else {
+            // Middle zone: boost straight ahead without turning
+            input.screenLeft = false;
+            input.screenRight = false;
+        }
+    }
+
+    function updateTouchesFromEvent(e) {
+        if (gameMode !== 'FLYING' || !e.touches || e.touches.length === 0) {
+            input.screenTouch = false;
+            input.screenLeft = false;
+            input.screenRight = false;
+            syncInputFlags();
+            return;
+        }
+
+        // Touching anywhere on the screen activates boost!
+        input.screenTouch = true;
+
+        if (e.touches.length >= 2) {
+            // Both fingers down: boost straight ahead without turning!
+            input.screenLeft = false;
+            input.screenRight = false;
+        } else {
+            // Single finger: left zone turns left, middle zone flies straight, right zone turns right
+            applyScreenZoneSteering(e.touches[0].clientX);
+        }
+        syncInputFlags();
+    }
+
+    let canvasMouseDown = false;
+    canvas.addEventListener('mousedown', (e) => {
+        if (gameMode !== 'FLYING') return;
+        canvasMouseDown = true;
+        input.screenTouch = true;
+        applyScreenZoneSteering(e.clientX);
+        syncInputFlags();
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (!canvasMouseDown || gameMode !== 'FLYING') return;
+        applyScreenZoneSteering(e.clientX);
+        syncInputFlags();
+    });
+
+    window.addEventListener('mouseup', () => {
+        if (canvasMouseDown) {
+            canvasMouseDown = false;
+            input.screenTouch = false;
+            input.screenLeft = false;
+            input.screenRight = false;
+            syncInputFlags();
+        }
+    });
+
+    canvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        updateTouchesFromEvent(e);
+    }, { passive: false });
+
+    canvas.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        updateTouchesFromEvent(e);
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        updateTouchesFromEvent(e);
+    }, { passive: false });
+
+    canvas.addEventListener('touchcancel', (e) => {
+        e.preventDefault();
+        updateTouchesFromEvent(e);
+    }, { passive: false });
+
+    // --- Keyboard Controls ---
+    window.addEventListener('keydown', (e) => {
+        if (document.activeElement === pilotNameInput) return;
+
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+            input.keyLeft = true;
+        }
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+            input.keyRight = true;
+        }
+        if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+            if (gameMode === 'FLYING') e.preventDefault();
+            input.keyBoost = true;
+        }
+        syncInputFlags();
+    });
+
+    window.addEventListener('keyup', (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+            input.keyLeft = false;
+        }
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+            input.keyRight = false;
+        }
+        if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+            input.keyBoost = false;
+        }
+        syncInputFlags();
+    });
+
+    // Clear inputs if browser loses focus / phone switches apps
+    window.addEventListener('blur', clearAllInputs);
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) clearAllInputs();
+    });
+
+    function clearAllInputs() {
+        input.keyLeft = false;
+        input.keyRight = false;
+        input.keyBoost = false;
+        input.screenTouch = false;
+        input.screenLeft = false;
+        input.screenRight = false;
+        canvasMouseDown = false;
+        syncInputFlags();
+    }
+
+    // --- Personalization & Locked Paint Handlers ---
+    function updatePilotGreeting() {
+        const cleanName = (pilotNameInput.value || '').trim() || 'Commander';
+        state.pilotName = cleanName;
+        document.getElementById('menu-greeting').textContent = `WELCOME BACK, ${cleanName.toUpperCase()}`;
+        document.getElementById('hud-pilot-tag').textContent = `${cleanName} • Alt`;
+    }
+
+    pilotNameInput.addEventListener('input', updatePilotGreeting);
+
+    function refreshPaintSwatchesUI() {
+        document.querySelectorAll('.paint-swatch').forEach(btn => {
+            const color = btn.getAttribute('data-color');
+            const paintInfo = ROCKET_PAINTS[color];
+            const isUnlocked = state.unlockedColors.includes(color);
+            const isEquipped = state.rocketColor === color;
+
+            btn.classList.toggle('active', isEquipped);
+            btn.classList.toggle('locked', !isUnlocked);
+            btn.classList.toggle('can-afford', !isUnlocked && paintInfo && state.coins >= paintInfo.cost);
+            btn.textContent = isUnlocked ? '' : '🔒';
+        });
+
+        if (selectedLockedColor && !state.unlockedColors.includes(selectedLockedColor)) {
+            const info = ROCKET_PAINTS[selectedLockedColor];
+            paintDotPreview.style.background = selectedLockedColor;
+            paintUnlockLabel.textContent = `${info.name} • $${info.cost.toLocaleString()}`;
+            btnUnlockPaint.textContent = `Unlock ($${info.cost.toLocaleString()})`;
+            btnUnlockPaint.disabled = state.coins < info.cost;
+            paintUnlockBar.classList.remove('hidden');
+        } else {
+            selectedLockedColor = null;
+            paintUnlockBar.classList.add('hidden');
+        }
+    }
+
+    document.querySelectorAll('.paint-swatch').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const color = btn.getAttribute('data-color') || '#ef4444';
+            if (state.unlockedColors.includes(color)) {
+                state.rocketColor = color;
+                selectedLockedColor = null;
+                refreshPaintSwatchesUI();
+                drawMenuRocketPreview();
+            } else {
+                selectedLockedColor = color;
+                refreshPaintSwatchesUI();
+                drawMenuRocketPreview(color);
+            }
+        });
+    });
+
+    btnUnlockPaint.addEventListener('click', () => {
+        if (!selectedLockedColor) return;
+        const info = ROCKET_PAINTS[selectedLockedColor];
+        if (!info || state.unlockedColors.includes(selectedLockedColor)) return;
+
+        if (state.coins >= info.cost) {
+            state.coins -= info.cost;
+            state.unlockedColors.push(selectedLockedColor);
+            state.rocketColor = selectedLockedColor;
+            selectedLockedColor = null;
+
+            document.getElementById('menu-coins').textContent = state.coins.toLocaleString();
+            hudCoins.textContent = state.coins.toLocaleString();
+            refreshPaintSwatchesUI();
+            drawMenuRocketPreview();
+        }
+    });
+
+    document.getElementById('btn-menu-help').addEventListener('click', () => {
+        menuControlsPanel.classList.toggle('hidden');
+    });
+
+    function drawMenuRocketPreview(overrideColor = null) {
+        if (!previewCtx || !previewCanvas) return;
+        previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+        const cx = previewCanvas.width / 2;
+        const cy = previewCanvas.height / 2 + 2;
+
+        // Clean engine glow under preview rocket
+        const glow = previewCtx.createRadialGradient(cx, cy + 34, 2, cx, cy + 36, 20);
+        glow.addColorStop(0, 'rgba(251, 146, 60, 0.85)');
+        glow.addColorStop(0.55, 'rgba(245, 158, 11, 0.35)');
+        glow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        previewCtx.fillStyle = glow;
+        previewCtx.beginPath();
+        previewCtx.arc(cx, cy + 36, 20, 0, Math.PI * 2);
+        previewCtx.fill();
+
+        drawRocketWithStickmanOnContext(previewCtx, cx, cy, 0, 1.12, overrideColor || state.rocketColor);
+    }
+
+    // --- Main Menu & Modal Navigation ---
+    function openMainMenu() {
+        gameMode = 'MENU';
+        clearAllInputs();
+        selectedLockedColor = null;
+
+        rocket.x = 0;
+        rocket.y = 0;
+        rocket.vx = 0;
+        rocket.vy = 0;
+        rocket.angle = 0;
+        particles = [];
+        floatingTexts = [];
+
+        const targetAlt = getCurrentTargetAltitude();
+        const totalLvls = state.upgrades.thrust + state.upgrades.fuel + state.upgrades.turn + state.upgrades.magnet;
+        const targetPct = Math.min(100, Math.round((state.bestAltitude / targetAlt) * 100));
+
+        // Update Main Menu titles & progress bar for Moon vs Mars mission
+        if (state.marsUnlocked) {
+            document.getElementById('menu-title').textContent = 'Stickman to Mars';
+            document.getElementById('menu-mission-desc').textContent = 'Target Altitude: 40,000 meters';
+            document.getElementById('menu-trajectory-label').textContent = 'Martian Trajectory';
+            document.getElementById('menu-moon-fill').style.background = 'linear-gradient(90deg, #f97316, #ef4444)';
+            targetIcon.textContent = '🪐';
+            progressFill.style.background = 'linear-gradient(0deg, #38bdf8, #f97316, #ef4444)';
+        } else {
+            document.getElementById('menu-title').textContent = 'Stickman to the Moon';
+            document.getElementById('menu-mission-desc').textContent = 'Target Altitude: 10,000 meters';
+            document.getElementById('menu-trajectory-label').textContent = 'Lunar Trajectory';
+            document.getElementById('menu-moon-fill').style.background = 'linear-gradient(90deg, #38bdf8, #818cf8)';
+            targetIcon.textContent = '🌕';
+            progressFill.style.background = 'linear-gradient(0deg, #38bdf8, #818cf8, #f472b6)';
+        }
+
+        document.getElementById('menu-rank-badge').textContent = getPilotRank(state.bestAltitude);
+        document.getElementById('menu-coins').textContent = state.coins.toLocaleString();
+        document.getElementById('menu-best').textContent = state.bestAltitude.toLocaleString();
+        document.getElementById('menu-launches').textContent = state.launches.toLocaleString();
+        document.getElementById('menu-rocket-lvl').textContent = `Lv ${totalLvls}`;
+        document.getElementById('menu-moon-pct').textContent = `${targetPct}%`;
+        document.getElementById('menu-moon-fill').style.width = `${targetPct}%`;
+
+        updatePilotGreeting();
+        refreshPaintSwatchesUI();
+        drawMenuRocketPreview();
+
+        hudCoins.textContent = state.coins.toLocaleString();
+        hudBest.textContent = state.bestAltitude.toLocaleString();
+        hudAlt.textContent = '0';
+        progressFill.style.height = '0%';
+
+        // Hide in-flight HUD overlays on the Main Menu for a clean presentation
+        hud.classList.add('hidden');
+        progressWrapper.classList.add('hidden');
+        if (hintHideTimeout) clearTimeout(hintHideTimeout);
+        controlsHint.classList.remove('blinking');
+        controlsHint.classList.add('hidden');
+        shopModal.classList.add('hidden');
+        winModal.classList.add('hidden');
+        menuModal.classList.remove('hidden');
+    }
+
+    function openGarageFromMenu() {
+        gameMode = 'SHOP';
+        menuModal.classList.add('hidden');
+        document.getElementById('shop-title').textContent = 'Upgrade Garage';
+        document.getElementById('shop-subtitle').textContent = state.marsUnlocked
+            ? `Upgrade ${state.pilotName}'s rocket to reach Mars at 40,000m!`
+            : `Customize ${state.pilotName}'s rocket systems for higher altitude.`;
+        document.getElementById('flight-summary-box').classList.add('hidden');
+        refreshShopUI();
+        shopModal.classList.remove('hidden');
+    }
+
+    // Initialize a New Launch from the Ground
+    function startNewLaunch() {
+        updatePilotGreeting();
+        selectedLockedColor = null;
+        state.launches++;
+        menuModal.classList.add('hidden');
+        shopModal.classList.add('hidden');
+        winModal.classList.add('hidden');
+
+        // Configure Progress Tracker for current destination (Moon or Mars)
+        if (state.marsUnlocked) {
+            targetIcon.textContent = '🪐';
+            progressFill.style.background = 'linear-gradient(0deg, #38bdf8, #f97316, #ef4444)';
+        } else {
+            targetIcon.textContent = '🌕';
+            progressFill.style.background = 'linear-gradient(0deg, #38bdf8, #818cf8, #f472b6)';
+        }
+
+        // Restore in-flight HUD
+        hud.classList.remove('hidden');
+        progressWrapper.classList.remove('hidden');
+
+        // Apply Upgrades to Rocket Stats (Halved buff increments per level for Thrust, Fuel & Turn; Magnet unchanged)
+        const tLvl = state.upgrades.thrust;
+        const fLvl = state.upgrades.fuel;
+        const rLvl = state.upgrades.turn;
+        const mLvl = state.upgrades.magnet;
+
+        rocket.x = 0;
+        rocket.y = 0;
+        rocket.vx = 0;
+        rocket.vy = 0;
+        rocket.angle = 0; // Always starts upright on the ground
+        rocket.maxFuel = 70 + (fLvl - 1) * 7;
+        rocket.fuel = rocket.maxFuel;
+        rocket.thrustPower = 410 + (tLvl - 1) * 13;
+        rocket.turnSpeed = 2.1 + (rLvl - 1) * 0.05;
+        rocket.magnetRadius = 42 + (mLvl - 1) * 6;
+        rocket.maxFlightAlt = 0;
+        rocket.flightCoins = 0;
+        rocket.loopsCompleted = 0;
+        rocket.cumulativeAngle = 0;
+
+        hasLiftedOff = false;
+        outOfFuelFallTimer = 0;
+        outOfFuelNotified = false;
+        particles = [];
+        coinsList = [];
+        clouds = [];
+        boostRings = [];
+        floatingTexts = [];
+        highestGeneratedY = 120;
+
+        // Pre-populate initial sky objects
+        populateWorldUpTo(2500);
+
+        gameMode = 'FLYING';
+        clearAllInputs();
+
+        // Blink the bottom control hints while waiting on the launchpad until you start moving
+        if (hintHideTimeout) clearTimeout(hintHideTimeout);
+        controlsHint.style.opacity = '1';
+        controlsHint.classList.remove('hidden');
+        controlsHint.classList.add('blinking');
+    }
+
+    // Generate Dollar Bills, Clouds, and Rare Boost Rings as Rocket Ascends
+    function populateWorldUpTo(targetY) {
+        const capAlt = state.endlessMode ? Infinity : getCurrentTargetAltitude();
+        const capY = capAlt * PIXELS_PER_METER;
+        while (highestGeneratedY < targetY) {
+            const step = 140 + Math.random() * 140;
+            highestGeneratedY += step;
+
+            if (!state.endlessMode && highestGeneratedY > capY - 150) break;
+
+            const altMeters = highestGeneratedY / PIXELS_PER_METER;
+
+            // Spawn Dollar Bill Arcs or Lines
+            if (Math.random() < 0.72) {
+                const patternCenter = (Math.random() - 0.5) * Math.min(width * 1.3, 850);
+                const count = 3 + Math.floor(Math.random() * 4);
+                const coinValue = 1 + Math.floor(altMeters / 600);
+                for (let i = 0; i < count; i++) {
+                    const offsetX = Math.sin(i * 0.6) * 50;
+                    coinsList.push({
+                        x: patternCenter + offsetX,
+                        y: highestGeneratedY + i * 42,
+                        value: coinValue,
+                        collected: false,
+                        bob: Math.random() * Math.PI * 2,
+                        tiltOffset: (Math.random() - 0.5) * 0.4
+                    });
+                }
+            }
+
+            // Spawn Clouds in lower atmosphere (< 1800m)
+            if (altMeters < 1800 && Math.random() < 0.55) {
+                clouds.push({
+                    x: (Math.random() - 0.5) * 1400,
+                    y: highestGeneratedY + Math.random() * 100,
+                    scale: 0.7 + Math.random() * 0.9,
+                    speed: (Math.random() - 0.5) * 25
+                });
+            }
+
+            // Spawn Speed Boost Rings very rarely (20x less common: 0.22 / 20 = 0.011)
+            if (Math.random() < 0.011) {
+                boostRings.push({
+                    type: 'boost',
+                    x: (Math.random() - 0.5) * Math.min(width * 1.05, 650),
+                    y: highestGeneratedY + 50,
+                    radius: 34,
+                    used: false
+                });
+            }
+        }
+    }
+
+    function addFloatingText(x, y, text, color = '#4ade80') {
+        floatingTexts.push({
+            x,
+            y,
+            text,
+            color,
+            life: 1.0,
+            vy: 45
+        });
+    }
+
+    // Spawn Exhaust Flame & Smoke Particles
+    function spawnExhaust() {
+        const nozzleDist = rocket.height * 0.52;
+        const nx = rocket.x - Math.sin(rocket.angle) * nozzleDist;
+        const ny = rocket.y - Math.cos(rocket.angle) * nozzleDist;
+
+        for (let i = 0; i < 3; i++) {
+            const spread = (Math.random() - 0.5) * 0.45;
+            const exhaustAngle = rocket.angle + Math.PI + spread;
+            const speed = 160 + Math.random() * 140;
+            particles.push({
+                x: nx + (Math.random() - 0.5) * 6,
+                y: ny + (Math.random() - 0.5) * 6,
+                vx: rocket.vx * 0.3 + Math.sin(exhaustAngle) * speed,
+                vy: rocket.vy * 0.3 + Math.cos(exhaustAngle) * speed,
+                life: 0.35 + Math.random() * 0.25,
+                maxLife: 0.6,
+                size: 5 + Math.random() * 6,
+                isFlame: Math.random() > 0.25
+            });
+        }
+    }
+
+    // Physics & Simulation Update
+    function update(dt) {
+        if (gameMode !== 'FLYING') return;
+
+        // 1. Rotation Control (Left = counter-clockwise, Right = clockwise; middle or both = 0 so it flies straight!)
+        let turnDir = 0;
+        if (input.left) turnDir -= 1;
+        if (input.right) turnDir += 1;
+
+        if (turnDir !== 0 && (hasLiftedOff || rocket.y > 2)) {
+            const deltaAngle = turnDir * rocket.turnSpeed * dt;
+            rocket.angle += deltaAngle;
+            rocket.cumulativeAngle += deltaAngle;
+
+            // Detect full 360-degree flip / upside-down stunt bonus!
+            if (Math.abs(rocket.cumulativeAngle) >= Math.PI * 2) {
+                rocket.cumulativeAngle = 0;
+                rocket.loopsCompleted++;
+                const stuntBonus = Math.max(5, Math.round(5 * getCoinMultiplier()));
+                rocket.flightCoins += stuntBonus;
+                addFloatingText(rocket.x, rocket.y + 40, `🔄 LOOP BONUS +$${stuntBonus} 💵`, '#38bdf8');
+            }
+        }
+
+        // 2. Screen-Touch Boost Thrust & Fuel Consumption
+        const hasFuel = rocket.fuel > 0;
+        const isBoosting = input.boost && hasFuel;
+
+        if (isBoosting) {
+            rocket.fuel = Math.max(0, rocket.fuel - 16 * dt);
+
+            const ax = Math.sin(rocket.angle) * rocket.thrustPower;
+            const ay = Math.cos(rocket.angle) * rocket.thrustPower - GRAVITY;
+
+            rocket.vx += ax * dt;
+            rocket.vy += ay * dt;
+
+            spawnExhaust();
+        } else if (hasLiftedOff || rocket.y > 0) {
+            rocket.vy -= GRAVITY * dt;
+        }
+
+        // Mark liftoff and shut off blinking control hints once the rocket starts moving
+        if (rocket.y > 8) {
+            hasLiftedOff = true;
+            dismissControlsHint();
+        }
+
+        // Gentle atmospheric drag (reduces as you reach space)
+        const currentAltMeters = Math.max(0, rocket.y / PIXELS_PER_METER);
+        const airDensity = Math.max(0.05, 1 - currentAltMeters / 3000);
+        rocket.vx *= (1 - 0.35 * airDensity * dt);
+        rocket.vy *= (1 - 0.12 * airDensity * dt);
+
+        // Move Rocket
+        rocket.x += rocket.vx * dt;
+        rocket.y += rocket.vy * dt;
+
+        // Keep horizontal bounds soft so player doesn't get lost off-screen forever
+        const maxHorizontal = Math.max(width * 0.85, 550);
+        if (rocket.x < -maxHorizontal) {
+            rocket.x = -maxHorizontal;
+            rocket.vx = Math.abs(rocket.vx) * 0.5;
+        } else if (rocket.x > maxHorizontal) {
+            rocket.x = maxHorizontal;
+            rocket.vx = -Math.abs(rocket.vx) * 0.5;
+        }
+
+        // Ground Collision Check
+        if (rocket.y <= 0) {
+            rocket.y = 0;
+            if (hasLiftedOff && (!isBoosting || rocket.vy < -90)) {
+                endFlight();
+                return;
+            } else {
+                rocket.vy = Math.max(0, rocket.vy);
+                rocket.vx = 0;
+            }
+        }
+
+        // Track Max Altitude
+        const alt = Math.floor(rocket.y / PIXELS_PER_METER);
+        if (alt > rocket.maxFlightAlt) {
+            rocket.maxFlightAlt = alt;
+        }
+        if (alt > state.bestAltitude) {
+            state.bestAltitude = alt;
+        }
+
+        // Check Moon Victory (10,000m) -> Unlocks Mars!
+        if (!state.moonReached && alt >= MOON_ALTITUDE) {
+            reachMoon();
+            return;
+        }
+
+        // Check Mars Victory (40,000m)!
+        if (state.marsUnlocked && !state.marsReached && alt >= MARS_ALTITUDE) {
+            reachMars();
+            return;
+        }
+
+        // Generate world ahead
+        populateWorldUpTo(rocket.y + height * 1.8);
+
+        // Update Dollar Bills & Magnet Pickup
+        for (let i = coinsList.length - 1; i >= 0; i--) {
+            const c = coinsList[i];
+            if (c.collected) continue;
+            c.bob += dt * 4;
+
+            const dx = rocket.x - c.x;
+            const dy = rocket.y - c.y;
+            const dist = Math.hypot(dx, dy);
+
+            if (dist > 0.001 && dist < rocket.magnetRadius * 2.2) {
+                c.x += (dx / dist) * 420 * dt;
+                c.y += (dy / dist) * 420 * dt;
+            }
+
+            if (dist < 32) {
+                c.collected = true;
+                const earned = Math.max(1, Math.round(c.value * getCoinMultiplier()));
+                rocket.flightCoins += earned;
+                addFloatingText(c.x, c.y, `+$${earned}`, '#4ade80');
+            }
+        }
+
+        // Update Boost Rings
+        for (const item of boostRings) {
+            if (item.used) continue;
+            const dist = Math.hypot(rocket.x - item.x, rocket.y - item.y);
+            if (dist < item.radius + 22) {
+                item.used = true;
+                rocket.vx += Math.sin(rocket.angle) * 280;
+                rocket.vy += Math.cos(rocket.angle) * 280;
+                rocket.fuel = Math.min(rocket.maxFuel, rocket.fuel + rocket.maxFuel * 0.12);
+                outOfFuelFallTimer = 0;
+                outOfFuelNotified = false;
+                addFloatingText(item.x, item.y, '⚡ TURBO BOOST!', '#a855f7');
+            }
+        }
+
+        // End flight shortly after running out of fuel and starting to fall
+        if (hasLiftedOff && rocket.fuel <= 0) {
+            if (!outOfFuelNotified) {
+                outOfFuelNotified = true;
+                addFloatingText(rocket.x, rocket.y + 35, '⛽ OUT OF FUEL!', '#ef4444');
+            }
+            if (rocket.vy < -25) {
+                outOfFuelFallTimer += dt;
+                if (outOfFuelFallTimer >= 1.4) {
+                    updateHUD(alt);
+                    endFlight();
+                    return;
+                }
+            }
+        } else {
+            outOfFuelFallTimer = 0;
+        }
+
+        // Update Clouds
+        for (const cl of clouds) {
+            cl.x += cl.speed * dt;
+        }
+
+        // Update Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.life -= dt;
+            if (p.life <= 0) {
+                particles.splice(i, 1);
+            }
+        }
+
+        // Update Floating Texts
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+            const ft = floatingTexts[i];
+            ft.y += ft.vy * dt;
+            ft.life -= dt * 1.1;
+            if (ft.life <= 0) {
+                floatingTexts.splice(i, 1);
+            }
+        }
+
+        updateHUD(alt);
+    }
+
+    function updateHUD(alt) {
+        hudAlt.textContent = alt.toLocaleString();
+        const fuelPct = Math.ceil((rocket.fuel / rocket.maxFuel) * 100);
+        hudFuelPct.textContent = `${fuelPct}%`;
+        fuelBarFill.style.width = `${fuelPct}%`;
+
+        hudCoins.textContent = (state.coins + rocket.flightCoins).toLocaleString();
+        hudBest.textContent = state.bestAltitude.toLocaleString();
+
+        const targetAlt = getCurrentTargetAltitude();
+        const progressPct = Math.min(100, (alt / targetAlt) * 100);
+        progressFill.style.height = `${progressPct}%`;
+    }
+
+    function endFlight() {
+        gameMode = 'SHOP';
+        clearAllInputs();
+        if (hintHideTimeout) clearTimeout(hintHideTimeout);
+        controlsHint.classList.remove('blinking');
+        controlsHint.classList.add('hidden');
+
+        // Altitude bonus cash
+        const altBonus = Math.floor((rocket.maxFlightAlt / 15) * getCoinMultiplier());
+        const totalFlightEarned = rocket.flightCoins + altBonus;
+        state.coins += totalFlightEarned;
+
+        if (state.marsUnlocked) {
+            document.getElementById('shop-title').textContent =
+                rocket.maxFlightAlt > 34000 ? 'So Close to Mars!' : 'Touchdown';
+        } else {
+            document.getElementById('shop-title').textContent =
+                rocket.maxFlightAlt > 8500 ? 'So Close to the Moon!' : 'Touchdown';
+        }
+        document.getElementById('shop-subtitle').textContent =
+            `${state.pilotName} reached ${rocket.maxFlightAlt.toLocaleString()}m (+$${altBonus} altitude bonus).`;
+
+        document.getElementById('flight-summary-box').classList.remove('hidden');
+        document.getElementById('res-alt').textContent = rocket.maxFlightAlt.toLocaleString();
+        document.getElementById('res-earned').textContent = totalFlightEarned.toLocaleString();
+        document.getElementById('res-bank').textContent = state.coins.toLocaleString();
+
+        refreshShopUI();
+        shopModal.classList.remove('hidden');
+    }
+
+    function reachMoon() {
+        state.moonReached = true;
+        gameMode = 'WIN';
+        clearAllInputs();
+        if (hintHideTimeout) clearTimeout(hintHideTimeout);
+        controlsHint.classList.remove('blinking');
+        controlsHint.classList.add('hidden');
+
+        const moonBonus = 500;
+        state.coins += rocket.flightCoins + moonBonus;
+
+        document.getElementById('win-emoji').textContent = '🌕🚩🧍‍♂️';
+        document.getElementById('win-title').textContent = 'Moon Landing!';
+        document.getElementById('win-subtitle').innerHTML =
+            `Incredible flying! <b>${state.pilotName}</b> reached the Moon at <b>10,000 meters</b> and planted the flag! Next stop: <b>Mars (40,000m)</b>!`;
+        document.getElementById('win-launches').textContent = state.launches;
+        document.getElementById('win-coins').textContent = state.coins.toLocaleString();
+
+        const keepBtn = document.getElementById('btn-keep-playing');
+        keepBtn.textContent = 'Continue: Go to Mars 🚀🪐';
+        keepBtn.className = 'btn btn-mars-launch';
+
+        winModal.classList.remove('hidden');
+    }
+
+    function reachMars() {
+        state.marsReached = true;
+        gameMode = 'WIN';
+        clearAllInputs();
+        if (hintHideTimeout) clearTimeout(hintHideTimeout);
+        controlsHint.classList.remove('blinking');
+        controlsHint.classList.add('hidden');
+
+        const marsBonus = 2500;
+        state.coins += rocket.flightCoins + marsBonus;
+
+        document.getElementById('win-emoji').textContent = '🪐🚩🧍‍♂️';
+        document.getElementById('win-title').textContent = 'Mars Landing!';
+        document.getElementById('win-subtitle').innerHTML =
+            `Legendary pilot! <b>${state.pilotName}</b> conquered the Red Planet at <b>40,000 meters</b> (+$${marsBonus.toLocaleString()} bonus)!`;
+        document.getElementById('win-launches').textContent = state.launches;
+        document.getElementById('win-coins').textContent = state.coins.toLocaleString();
+
+        const keepBtn = document.getElementById('btn-keep-playing');
+        keepBtn.textContent = 'Keep Flying (Endless)';
+        keepBtn.className = 'btn btn-primary-launch';
+
+        winModal.classList.remove('hidden');
+    }
+
+    function refreshShopUI() {
+        hudCoins.textContent = state.coins.toLocaleString();
+        document.getElementById('res-bank').textContent = state.coins.toLocaleString();
+
+        ['thrust', 'fuel', 'turn', 'magnet'].forEach(type => {
+            const lvl = state.upgrades[type];
+            const max = upgradeData[type].max;
+            const cost = getUpgradeCost(type);
+
+            document.getElementById(`lvl-${type}`).textContent = lvl >= max ? 'MAX' : `Lvl ${lvl}`;
+            const btn = document.getElementById(`buy-${type}`);
+
+            if (lvl >= max) {
+                btn.textContent = 'Maxed Out';
+                btn.disabled = true;
+            } else {
+                btn.innerHTML = `Upgrade ($<span id="cost-${type}">${cost}</span>)`;
+                btn.disabled = state.coins < cost;
+            }
+        });
+    }
+
+    function buyUpgrade(type) {
+        const lvl = state.upgrades[type];
+        const max = upgradeData[type].max;
+        if (lvl >= max) return;
+
+        const cost = getUpgradeCost(type);
+        if (state.coins >= cost) {
+            state.coins -= cost;
+            state.upgrades[type]++;
+            refreshShopUI();
+            drawMenuRocketPreview();
+        }
+    }
+
+    // Bind Menu, Shop & Modal Buttons
+    document.getElementById('btn-menu-play').addEventListener('click', startNewLaunch);
+    document.getElementById('btn-menu-garage').addEventListener('click', openGarageFromMenu);
+    document.getElementById('btn-relaunch').addEventListener('click', startNewLaunch);
+    document.getElementById('btn-shop-menu').addEventListener('click', openMainMenu);
+    document.getElementById('btn-win-menu').addEventListener('click', () => {
+        if (state.moonReached && !state.marsUnlocked) {
+            state.marsUnlocked = true;
+        }
+        openMainMenu();
+    });
+
+    document.getElementById('buy-thrust').addEventListener('click', () => buyUpgrade('thrust'));
+    document.getElementById('buy-fuel').addEventListener('click', () => buyUpgrade('fuel'));
+    document.getElementById('buy-turn').addEventListener('click', () => buyUpgrade('turn'));
+    document.getElementById('buy-magnet').addEventListener('click', () => buyUpgrade('magnet'));
+
+    document.getElementById('btn-keep-playing').addEventListener('click', () => {
+        winModal.classList.add('hidden');
+        if (!state.marsUnlocked) {
+            // Unlock Mars (40,000m) as the new mission target!
+            state.marsUnlocked = true;
+            endFlight();
+        } else {
+            state.endlessMode = true;
+            endFlight();
+        }
+    });
+
+    document.getElementById('btn-reset-game').addEventListener('click', () => {
+        state = {
+            pilotName: state.pilotName,
+            rocketColor: '#ef4444',
+            unlockedColors: ['#ef4444'],
+            coins: 0,
+            bestAltitude: 0,
+            launches: 0,
+            moonReached: false,
+            marsUnlocked: false,
+            marsReached: false,
+            endlessMode: false,
+            upgrades: { thrust: 1, fuel: 1, turn: 1, magnet: 1 }
+        };
+        winModal.classList.add('hidden');
+        openMainMenu();
+    });
+
+    // Helper: Interpolate Sky Color Based on Altitude (transitions to deep crimson space near Mars)
+    function getSkyColors(altMeters) {
+        const t1 = Math.min(1, altMeters / 1800);
+        const t2 = Math.max(0, Math.min(1, (altMeters - 1500) / 2000));
+        const tMars = Math.max(0, Math.min(1, (altMeters - 26000) / 14000));
+
+        const baseTopR = 56 * (1 - t1) + 12 * t1 * (1 - t2) + 5 * t2;
+        const baseTopG = 189 * (1 - t1) + 28 * t1 * (1 - t2) + 8 * t2;
+        const baseTopB = 248 * (1 - t1) + 84 * t1 * (1 - t2) + 18 * t2;
+
+        const baseBotR = 186 * (1 - t1) + 30 * t1 * (1 - t2) + 11 * t2;
+        const baseBotG = 230 * (1 - t1) + 64 * t1 * (1 - t2) + 15 * t2;
+        const baseBotB = 253 * (1 - t1) + 145 * t1 * (1 - t2) + 30 * t2;
+
+        const topR = Math.round(baseTopR * (1 - tMars) + 42 * tMars);
+        const topG = Math.round(baseTopG * (1 - tMars) + 11 * tMars);
+        const topB = Math.round(baseTopB * (1 - tMars) + 14 * tMars);
+
+        const botR = Math.round(baseBotR * (1 - tMars) + 88 * tMars);
+        const botG = Math.round(baseBotG * (1 - tMars) + 24 * tMars);
+        const botB = Math.round(baseBotB * (1 - tMars) + 20 * tMars);
+
+        return {
+            top: `rgb(${topR}, ${topG}, ${topB})`,
+            bottom: `rgb(${botR}, ${botG}, ${botB})`,
+            starAlpha: Math.min(1, Math.max(0, (altMeters - 900) / 1600))
+        };
+    }
+
+    // Draw Crisp Dollar Bill Collectible
+    function drawDollarBill(targetCtx, sx, sy, bobPhase, tiltOffset = 0) {
+        targetCtx.save();
+        targetCtx.translate(sx, sy);
+        targetCtx.rotate(Math.sin(bobPhase * 0.75) * 0.16 + tiltOffset);
+
+        const billW = 30;
+        const billH = 16;
+
+        // Subtle drop shadow
+        targetCtx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+        drawRoundedRectPath(targetCtx, -billW / 2 + 1.5, -billH / 2 + 2, billW, billH, 2.5);
+        targetCtx.fill();
+
+        // Outer green paper note
+        targetCtx.fillStyle = '#22c55e';
+        drawRoundedRectPath(targetCtx, -billW / 2, -billH / 2, billW, billH, 2.5);
+        targetCtx.fill();
+
+        // Dark green border & inner cream-green frame
+        targetCtx.strokeStyle = '#14532d';
+        targetCtx.lineWidth = 1.5;
+        targetCtx.stroke();
+
+        targetCtx.strokeStyle = '#bbf7d0';
+        targetCtx.lineWidth = 1;
+        targetCtx.strokeRect(-billW / 2 + 2.5, -billH / 2 + 2.5, billW - 5, billH - 5);
+
+        // Center oval seal
+        targetCtx.fillStyle = '#dcfce7';
+        targetCtx.beginPath();
+        targetCtx.ellipse(0, 0, 5.5, 4.5, 0, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        // Dollar sign ($)
+        targetCtx.fillStyle = '#14532d';
+        targetCtx.font = 'bold 10px sans-serif';
+        targetCtx.textAlign = 'center';
+        targetCtx.textBaseline = 'middle';
+        targetCtx.fillText('$', 0, 0.5);
+
+        targetCtx.restore();
+    }
+
+    // Render Everything
+    function draw() {
+        const altMeters = Math.max(0, rocket.y / PIXELS_PER_METER);
+        const sky = getSkyColors(altMeters);
+
+        // Sky Background Gradient
+        const grad = ctx.createLinearGradient(0, 0, 0, height);
+        grad.addColorStop(0, sky.top);
+        grad.addColorStop(1, sky.bottom);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, width, height);
+
+        // Stars in upper atmosphere / space
+        if (sky.starAlpha > 0.01) {
+            ctx.fillStyle = `rgba(255, 255, 255, ${sky.starAlpha})`;
+            for (const s of stars) {
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // Camera Transform
+        const camX = rocket.x;
+        const camY = Math.max(0, rocket.y - height * 0.25);
+
+        ctx.save();
+        const toScreenX = (wx) => width / 2 + (wx - camX);
+        const toScreenY = (wy) => height * 0.75 - (wy - camY);
+
+        // Draw Moon Landmark at 10,000m
+        const moonWorldY = MOON_ALTITUDE * PIXELS_PER_METER;
+        const moonScreenY = toScreenY(moonWorldY);
+        if (moonScreenY > -300 && moonScreenY < height + 300) {
+            const moonScreenX = toScreenX(0);
+            const moonGlow = ctx.createRadialGradient(moonScreenX, moonScreenY - 120, 40, moonScreenX, moonScreenY - 120, 260);
+            moonGlow.addColorStop(0, 'rgba(254, 249, 195, 0.45)');
+            moonGlow.addColorStop(1, 'rgba(254, 249, 195, 0)');
+            ctx.fillStyle = moonGlow;
+            ctx.beginPath();
+            ctx.arc(moonScreenX, moonScreenY - 120, 260, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath();
+            ctx.arc(moonScreenX, moonScreenY - 120, 140, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#cbd5e1';
+            ctx.beginPath();
+            ctx.arc(moonScreenX - 45, moonScreenY - 140, 24, 0, Math.PI * 2);
+            ctx.arc(moonScreenX + 50, moonScreenY - 100, 18, 0, Math.PI * 2);
+            ctx.arc(moonScreenX + 10, moonScreenY - 175, 14, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.6)';
+            ctx.setLineDash([10, 10]);
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(0, moonScreenY);
+            ctx.lineTo(width, moonScreenY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = '#fef08a';
+            ctx.font = 'bold 13px sans-serif';
+            ctx.fillText('🌕 THE MOON • 10,000m', 16, moonScreenY - 10);
+        }
+
+        // Draw Mars Destination at 40,000m
+        const marsWorldY = MARS_ALTITUDE * PIXELS_PER_METER;
+        const marsScreenY = toScreenY(marsWorldY);
+        if (marsScreenY > -360 && marsScreenY < height + 360) {
+            const marsScreenX = toScreenX(0);
+            const marsGlow = ctx.createRadialGradient(marsScreenX, marsScreenY - 150, 50, marsScreenX, marsScreenY - 150, 320);
+            marsGlow.addColorStop(0, 'rgba(249, 115, 22, 0.5)');
+            marsGlow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+            ctx.fillStyle = marsGlow;
+            ctx.beginPath();
+            ctx.arc(marsScreenX, marsScreenY - 150, 320, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Red Planet Body
+            ctx.fillStyle = '#ea580c';
+            ctx.beginPath();
+            ctx.arc(marsScreenX, marsScreenY - 150, 170, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Martian Craters & Polar Cap
+            ctx.fillStyle = '#c2410c';
+            ctx.beginPath();
+            ctx.arc(marsScreenX - 55, marsScreenY - 165, 32, 0, Math.PI * 2);
+            ctx.arc(marsScreenX + 60, marsScreenY - 120, 26, 0, Math.PI * 2);
+            ctx.arc(marsScreenX + 15, marsScreenY - 210, 20, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = 'rgba(255, 237, 213, 0.65)';
+            ctx.beginPath();
+            ctx.ellipse(marsScreenX, marsScreenY - 308, 48, 12, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Mars Altitude Line
+            ctx.strokeStyle = 'rgba(249, 115, 22, 0.75)';
+            ctx.setLineDash([12, 10]);
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(0, marsScreenY);
+            ctx.lineTo(width, marsScreenY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = '#fdba74';
+            ctx.font = 'bold 14px sans-serif';
+            ctx.fillText('🪐 MARS • 40,000m', 16, marsScreenY - 10);
+        }
+
+        // Draw Altitude Milestone Lines every 1000m
+        const startMilestone = Math.max(1000, Math.floor((camY / PIXELS_PER_METER) / 1000) * 1000);
+        for (let m = startMilestone; m <= startMilestone + 3000; m += 1000) {
+            if (m === MOON_ALTITUDE || m === MARS_ALTITUDE) continue;
+            const my = toScreenY(m * PIXELS_PER_METER);
+            if (my > 0 && my < height) {
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(0, my);
+                ctx.lineTo(width, my);
+                ctx.stroke();
+
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+                ctx.font = 'bold 12px sans-serif';
+                ctx.fillText(`${m.toLocaleString()}m`, 16, my - 5);
+            }
+        }
+
+        // Draw Clouds
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+        for (const cl of clouds) {
+            const sx = toScreenX(cl.x);
+            const sy = toScreenY(cl.y);
+            if (sy < -100 || sy > height + 100) continue;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 28 * cl.scale, 0, Math.PI * 2);
+            ctx.arc(sx + 24 * cl.scale, sy - 8 * cl.scale, 34 * cl.scale, 0, Math.PI * 2);
+            ctx.arc(sx + 52 * cl.scale, sy, 26 * cl.scale, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Draw Boost Rings
+        for (const item of boostRings) {
+            if (item.used) continue;
+            const sx = toScreenX(item.x);
+            const sy = toScreenY(item.y);
+            if (sy < -80 || sy > height + 80) continue;
+
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.strokeStyle = '#c084fc';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.arc(0, 0, item.radius, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = 'rgba(168, 85, 247, 0.25)';
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 18px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('⚡', 0, 0);
+            ctx.restore();
+        }
+
+        // Draw Dollar Bills
+        for (const c of coinsList) {
+            if (c.collected) continue;
+            const sx = toScreenX(c.x);
+            const sy = toScreenY(c.y + Math.sin(c.bob) * 5);
+            if (sy < -50 || sy > height + 50) continue;
+            drawDollarBill(ctx, sx, sy, c.bob, c.tiltOffset || 0);
+        }
+
+        // Draw Ground & Launchpad (when near y = 0)
+        const groundScreenY = toScreenY(0) + rocket.height * 0.5;
+        if (groundScreenY < height + 100) {
+            ctx.fillStyle = '#15803d';
+            ctx.fillRect(0, groundScreenY, width, 24);
+            ctx.fillStyle = '#451a03';
+            ctx.fillRect(0, groundScreenY + 24, width, height - groundScreenY);
+
+            const padX = toScreenX(0);
+            ctx.fillStyle = '#64748b';
+            ctx.fillRect(padX - 65, groundScreenY - 8, 130, 12);
+
+            ctx.strokeStyle = state.rocketColor;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(padX - 45, groundScreenY - 8);
+            ctx.lineTo(padX - 45, groundScreenY - 95);
+            ctx.lineTo(padX - 25, groundScreenY - 95);
+            ctx.moveTo(padX - 45, groundScreenY - 55);
+            ctx.lineTo(padX - 28, groundScreenY - 55);
+            ctx.stroke();
+        }
+
+        // Draw Exhaust Particles
+        for (const p of particles) {
+            const sx = toScreenX(p.x);
+            const sy = toScreenY(p.y);
+            const alpha = Math.max(0, p.life / p.maxLife);
+            if (p.isFlame) {
+                ctx.fillStyle = `rgba(251, 146, 60, ${alpha})`;
+            } else {
+                ctx.fillStyle = `rgba(203, 213, 225, ${alpha * 0.6})`;
+            }
+            ctx.beginPath();
+            ctx.arc(sx, sy, p.size * alpha, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Draw Rocket & Stickman Pilot!
+        const rx = toScreenX(rocket.x);
+        const ry = toScreenY(rocket.y);
+        drawRocketWithStickmanOnContext(ctx, rx, ry, rocket.angle, 1, state.rocketColor);
+
+        // Draw Floating Popups
+        for (const ft of floatingTexts) {
+            const sx = toScreenX(ft.x);
+            const sy = toScreenY(ft.y);
+            ctx.fillStyle = ft.color;
+            ctx.globalAlpha = Math.max(0, ft.life);
+            ctx.font = 'bold 16px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(ft.text, sx, sy);
+            ctx.globalAlpha = 1;
+        }
+
+        ctx.restore();
+    }
+
+    function drawRocketWithStickmanOnContext(targetCtx, x, y, angle, scale = 1, paintColor = null) {
+        targetCtx.save();
+        targetCtx.translate(x, y);
+        targetCtx.rotate(angle);
+        targetCtx.scale(scale, scale);
+
+        const w = rocket.width;
+        const h = rocket.height;
+
+        const tLvl = state.upgrades.thrust;
+        const rLvl = state.upgrades.turn;
+        const paint = paintColor || state.rocketColor;
+
+        // Side Fins (Personalized Paint Color)
+        const finSpan = 10 + Math.min(8, rLvl * 0.25);
+        targetCtx.fillStyle = paint;
+        targetCtx.beginPath();
+        targetCtx.moveTo(-w / 2, h * 0.15);
+        targetCtx.lineTo(-w / 2 - finSpan, h * 0.48);
+        targetCtx.lineTo(-w / 2, h * 0.45);
+        targetCtx.closePath();
+        targetCtx.fill();
+
+        targetCtx.beginPath();
+        targetCtx.moveTo(w / 2, h * 0.15);
+        targetCtx.lineTo(w / 2 + finSpan, h * 0.48);
+        targetCtx.lineTo(w / 2, h * 0.45);
+        targetCtx.closePath();
+        targetCtx.fill();
+
+        // Engine Nozzle
+        const nozzleWidth = 10 + Math.min(8, tLvl * 0.22);
+        targetCtx.fillStyle = '#334155';
+        targetCtx.beginPath();
+        targetCtx.moveTo(-nozzleWidth * 0.7, h * 0.45);
+        targetCtx.lineTo(-nozzleWidth, h * 0.56);
+        targetCtx.lineTo(nozzleWidth, h * 0.56);
+        targetCtx.lineTo(nozzleWidth * 0.7, h * 0.45);
+        targetCtx.closePath();
+        targetCtx.fill();
+
+        // Rocket Fuselage Body (Cross-browser rounded rect)
+        targetCtx.fillStyle = '#f8fafc';
+        drawRoundedRectPath(targetCtx, -w / 2, -h * 0.25, w, h * 0.7, 4);
+        targetCtx.fill();
+        targetCtx.strokeStyle = '#94a3b8';
+        targetCtx.lineWidth = 1.5;
+        targetCtx.stroke();
+
+        // Decorative Paint Stripe near bottom of fuselage
+        targetCtx.fillStyle = paint;
+        targetCtx.fillRect(-w / 2 + 1, h * 0.3, w - 2, 5);
+
+        // Nose Cone (Personalized Paint Color)
+        targetCtx.fillStyle = paint;
+        targetCtx.beginPath();
+        targetCtx.moveTo(-w / 2, -h * 0.25);
+        targetCtx.lineTo(0, -h * 0.58);
+        targetCtx.lineTo(w / 2, -h * 0.25);
+        targetCtx.closePath();
+        targetCtx.fill();
+
+        // Glass Cockpit Dome with Stickman Inside!
+        targetCtx.fillStyle = '#bae6fd';
+        targetCtx.beginPath();
+        targetCtx.arc(0, -h * 0.04, 10, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.strokeStyle = '#0284c7';
+        targetCtx.lineWidth = 2;
+        targetCtx.stroke();
+
+        // Stickman Pilot Head & Arms inside cockpit
+        targetCtx.strokeStyle = '#0f172a';
+        targetCtx.fillStyle = '#0f172a';
+        targetCtx.lineWidth = 2;
+
+        targetCtx.beginPath();
+        targetCtx.arc(0, -h * 0.07, 3.6, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        targetCtx.beginPath();
+        targetCtx.moveTo(0, -h * 0.02);
+        targetCtx.lineTo(0, h * 0.08);
+        targetCtx.moveTo(-5, -h * 0.04);
+        targetCtx.lineTo(0, h * 0.01);
+        targetCtx.lineTo(5, -h * 0.04);
+        targetCtx.stroke();
+
+        targetCtx.restore();
+    }
+
+    // Main Animation Loop
+    let lastTime = 0;
+    function gameLoop(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+        lastTime = timestamp;
+
+        update(dt);
+        draw();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    let initialized = false;
+    function initGame() {
+        if (initialized) return;
+        initialized = true;
+        resize();
+        openMainMenu();
+        requestAnimationFrame(gameLoop);
+    }
+
+    if (document.readyState === 'complete' || document.readyState === 'interactive') {
+        initGame();
+    } else {
+        window.addEventListener('DOMContentLoaded', initGame);
+        window.addEventListener('load', initGame);
+    }
+})();
+</script>
+</body>
+</html>
